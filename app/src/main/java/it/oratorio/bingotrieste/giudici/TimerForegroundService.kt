@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import java.util.Locale
 
 class TimerForegroundService : Service() {
 
@@ -164,7 +165,7 @@ class TimerForegroundService : Service() {
     private fun formatSeconds(totalSec: Int): String {
         val m = totalSec / 60
         val s = totalSec % 60
-        return String.format("%02d:%02d", m, s)
+        return String.format(Locale.US, "%02d:%02d", m, s)
     }
 
     private fun buildOngoingNotification(remainingSec: Int): Notification {

@@ -37,6 +37,7 @@
     <div class="tab-nav-inner">
       <button data-tab="tabellone" class="tab-btn">Tabellone</button>
       <button data-tab="matrice" class="tab-btn">Matrice</button>
+      <button data-tab="mappa" class="tab-btn">🗺 Mappa</button>
       <button data-tab="cronologia" class="tab-btn">Log</button>
       <button data-tab="impostazioni" class="tab-btn">⚙ Impost.</button>
     </div>
@@ -84,7 +85,18 @@
       </div>
     </section>
 
-    <!-- TAB 3: LOG & REGOLE -->
+    <!-- TAB 3: MAPPA TRIESTE (index.html integrata) -->
+    <section id="tab-mappa" class="tab-panel hidden stack">
+      <div class="card controls-row">
+        <span class="muted">Mappa tappe, percorsi cinquine e testi challenge</span>
+        <button id="btn-reload-map" type="button" class="link-btn">↻ Ricarica mappa</button>
+      </div>
+      <div class="map-frame-wrap">
+        <iframe id="map-iframe" class="map-iframe" allow="geolocation" title="Mappa Bingo Trieste"></iframe>
+      </div>
+    </section>
+
+    <!-- TAB 4: LOG & REGOLE -->
     <section id="tab-cronologia" class="tab-panel hidden stack">
       <div class="log-grid">
         <div class="card">
@@ -171,6 +183,14 @@
           <span id="settings-2x-count" style="font-size:11px;font-weight:800;color:#7e22ce;"></span>
         </div>
         <div id="settings-2x-grid" class="bingo-grid"></div>
+      </div>
+
+      <div class="card stack">
+        <h2 class="section-title">Sorgente Mappa (opzionale)</h2>
+        <div>
+          <label for="cfg-map-url" class="field-label">URL Mappa GitHub Pages (lascia vuoto per usare la mappa integrata nell'app)</label>
+          <input id="cfg-map-url" type="url" placeholder="Es. https://lvale115.github.io/..." class="field-input" />
+        </div>
       </div>
 
       <div class="card btn-row">
@@ -260,7 +280,8 @@
       qualityMax: 5,
       startPoints: [20, 15, 10, 5],
       teamNames: { bora: 'Bora', alabarda: 'Alabarda', faro: 'Faro', molo: 'Molo' },
-      x2Ids: [1, 2, 14, 20]
+      x2Ids: [1, 2, 14, 20],
+      customMapUrl: ''
     };
 
     const BINGO_LINES = [
@@ -828,6 +849,7 @@
       document.getElementById('cfg-bonus-pts').value = cfg.bonusPts;
       document.getElementById('cfg-quality-max').value = cfg.qualityMax;
       document.getElementById('cfg-exclude-cinquina-bonus').checked = !!cfg.excludeCinquinaFromBonus;
+      document.getElementById('cfg-map-url').value = cfg.customMapUrl || '';
       [0, 1, 2, 3].forEach((i) => {
         document.getElementById(`cfg-start-${i + 1}`).value = cfg.startPoints[i];
       });
@@ -858,12 +880,23 @@
       }
     }
 
+    function ensureMapLoaded(force = false) {
+      const iframe = document.getElementById('map-iframe');
+      if (!iframe) return;
+      const targetUrl = (state.settings.customMapUrl || '').trim() || 'map.html';
+      if (force || iframe.dataset.loadedSrc !== targetUrl) {
+        iframe.src = targetUrl;
+        iframe.dataset.loadedSrc = targetUrl;
+      }
+    }
+
     function renderTabs() {
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
       document.getElementById(`tab-${state.activeTab}`)?.classList.remove('hidden');
       document.querySelectorAll('.tab-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.tab === state.activeTab);
       });
+      if (state.activeTab === 'mappa') ensureMapLoaded(false);
     }
 
     function renderAll() {
@@ -1038,6 +1071,15 @@
       renderAll();
     });
 
+    document.getElementById('cfg-map-url').addEventListener('change', (e) => {
+      state.settings.customMapUrl = e.target.value.trim();
+      saveState();
+      if (state.activeTab === 'mappa') ensureMapLoaded(true);
+      showToast('Sorgente mappa salvata');
+    });
+
+    document.getElementById('btn-reload-map').addEventListener('click', () => ensureMapLoaded(true));
+
     [0, 1, 2, 3].forEach((i) => {
       document.getElementById(`cfg-start-${i + 1}`).addEventListener('change', (e) => {
         state.settings.startPoints[i] = Number(e.target.value) || 0;
@@ -1079,6 +1121,11 @@
 
     document.getElementById('btn-copy-wa').addEventListener('click', async () => {
       const msg = buildWhatsAppMessage(modalCtx.teamId, modalCtx.stopId);
+      if (window.AndroidBridge && window.AndroidBridge.copyToClipboard) {
+        window.AndroidBridge.copyToClipboard(msg);
+        showToast('Copiato!');
+        return;
+      }
       try {
         await navigator.clipboard.writeText(msg);
         showToast('Copiato!');
@@ -1097,10 +1144,16 @@
     document.getElementById('btn-timer-reset').addEventListener('click', () => resetTimerTo(state.settings.durationMin));
 
     document.getElementById('btn-export-json').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const jsonStr = JSON.stringify(state, null, 2);
+      const fileName = `bingo-trieste-punteggi-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+      if (window.AndroidBridge && window.AndroidBridge.shareBackupJson) {
+        window.AndroidBridge.shareBackupJson(jsonStr, fileName);
+        return;
+      }
+      const blob = new Blob([jsonStr], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `bingo-trieste-punteggi-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+      a.download = fileName;
       a.click();
       showToast('Backup JSON esportato!');
     });
